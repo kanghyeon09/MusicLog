@@ -1,7 +1,13 @@
 import AuthPage from './AuthPage.jsx'
 
-function Login() {
-  return <AuthPage title="로그인" submitLabel="로그인" />
+function Login({ onLoginSuccess }) {
+  return (
+    <AuthPage
+      title="로그인"
+      submitLabel="로그인"
+      onSubmitSuccess={onLoginSuccess}
+    />
+  )
 }
 
 export default Login

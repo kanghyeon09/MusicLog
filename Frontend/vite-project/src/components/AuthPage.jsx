@@ -1,8 +1,9 @@
 import './AuthPage.css'
 
-function AuthPage({ title, submitLabel, isRegister = false }) {
+function AuthPage({ title, submitLabel, isRegister = false, onSubmitSuccess }) {
   const handleSubmit = (event) => {
     event.preventDefault()
+    onSubmitSuccess?.()
   }
 
   return (
