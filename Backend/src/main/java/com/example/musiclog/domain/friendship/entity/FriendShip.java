@@ -2,7 +2,7 @@ package com.example.musiclog.domain.friendship.entity;
 
 
 import com.example.musiclog.domain.user.entity.User;
-import com.example.musiclog.grobal.common.FriendshipStatus;
+import com.example.musiclog.global.common.FriendshipStatus;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;

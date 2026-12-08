@@ -2,7 +2,7 @@ package com.example.musiclog.domain.musiclog.entity;
 
 import com.example.musiclog.domain.music.entity.Music;
 import com.example.musiclog.domain.user.entity.User;
-import com.example.musiclog.grobal.common.Visibility;
+import com.example.musiclog.global.common.Visibility;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
