@@ -22,10 +22,11 @@ public class LogShare {
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "log_id", nullable = false)
-    private MusicLog logId;
+    private MusicLog musicLog;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "user_id", nullable = false)
-    private User receiverId;
+    private User receiver;
+
 
 }

@@ -1,5 +1,6 @@
 package com.example.musiclog.domain.user.entity;
 
+import com.example.musiclog.grobal.common.FriendshipStatus;
 import com.example.musiclog.grobal.common.Visibility;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
