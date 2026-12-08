@@ -1,5 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
-import { searchAppleMusic } from '../services/appleSearch.js'
+import { useState } from 'react'
+import HomeMusicSearch from './HomeMusicSearch.jsx'
+import MusicPicker from './MusicPicker.jsx'
+import RecordComposer from './RecordComposer.jsx'
+import RecordDetail from './RecordDetail.jsx'
 import './Home.css'
 
 function SearchIcon() {
@@ -30,173 +33,226 @@ function PlusIcon() {
   )
 }
 
-function getArtistInitials(name = '') {
-  return name
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((part) => part[0])
-    .join('')
-    .toUpperCase() || '♪'
+function RecordCard({ record, onOpen, onContextMenu }) {
+  const artwork = record.track.artworkUrl100
+
+  return (
+    <article
+      aria-label={`${record.title}, 기록 상세 보기`}
+      className="home-record-tile"
+      onClick={() => onOpen(record)}
+      onContextMenu={(event) => onContextMenu(event, record)}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault()
+          onOpen(record)
+        }
+      }}
+      role="button"
+      tabIndex={0}
+    >
+      <div className="home-record-tile__image">
+        {artwork && <img alt="" className="home-record-tile__artwork" src={artwork} />}
+        {record.photo && (
+          <img alt="기록에 추가한 사진" className="home-record-tile__photo" src={record.photo} />
+        )}
+        <div aria-hidden="true" className="home-record-tile__gradient" />
+        <div className="home-record-tile__caption">
+          <h2>{record.title}</h2>
+          <p>{record.track.trackName} · {record.track.artistName}</p>
+          <span>{record.date}{record.emotion && ` · ${record.emotion}`}</span>
+        </div>
+      </div>
+    </article>
+  )
 }
 
-function Home() {
+function Home({ user }) {
   const [activeTab, setActiveTab] = useState('vinyl')
   const [showFriends, setShowFriends] = useState(false)
+  const [homeView, setHomeView] = useState('home')
   const [searchValue, setSearchValue] = useState('')
-  const [searchRequest, setSearchRequest] = useState(null)
-  const [searchResults, setSearchResults] = useState([])
-  const [searchStatus, setSearchStatus] = useState('idle')
-  const searchSequence = useRef(0)
+  const [homeSearchTerm, setHomeSearchTerm] = useState('')
+  const [selectedTrack, setSelectedTrack] = useState(null)
+  const [editingRecordId, setEditingRecordId] = useState(null)
+  const [detailRecordId, setDetailRecordId] = useState(null)
+  const [contextMenu, setContextMenu] = useState(null)
+  const [records, setRecords] = useState([])
 
-  useEffect(() => {
-    if (!searchRequest) return undefined
-
-    const controller = new AbortController()
-    searchAppleMusic(searchRequest.term, { signal: controller.signal })
-      .then(({ results }) => {
-        setSearchResults(results)
-        setSearchStatus(results.length ? 'success' : 'empty')
-      })
-      .catch((error) => {
-        if (error.name !== 'AbortError') setSearchStatus('error')
-      })
-
-    return () => controller.abort()
-  }, [searchRequest])
-
-  const handleSearch = (event) => {
+  const handleHomeSearch = (event) => {
     event.preventDefault()
     const term = searchValue.trim()
     if (!term) return
+    setHomeSearchTerm(term)
+    setHomeView('homeSearch')
+  }
 
-    setSearchStatus('loading')
-    setSearchResults([])
-    setSearchRequest({ id: searchSequence.current++, term })
+  const openRecordComposer = (track = null) => {
+    setEditingRecordId(null)
+    setSelectedTrack(track)
+    setHomeView('composer')
+  }
+
+  const handleSaveRecord = (record) => {
+    if (editingRecordId) {
+      setRecords((currentRecords) => currentRecords.map((item) => (
+        item.id === editingRecordId ? record : item
+      )))
+    } else {
+      setRecords((currentRecords) => [record, ...currentRecords])
+    }
+    setEditingRecordId(null)
+    setActiveTab('vinyl')
+    setHomeView('home')
+    setSelectedTrack(null)
+  }
+
+  const openRecordContextMenu = (event, record) => {
+    event.preventDefault()
+    const menuWidth = 184
+    const menuHeight = 112
+    setContextMenu({
+      recordId: record.id,
+      x: Math.max(8, Math.min(event.clientX, window.innerWidth - menuWidth - 8)),
+      y: Math.max(8, Math.min(event.clientY, window.innerHeight - menuHeight - 8)),
+    })
+  }
+
+  const editRecord = (record) => {
+    setContextMenu(null)
+    setEditingRecordId(record.id)
+    setSelectedTrack(record.track)
+    setHomeView('composer')
+  }
+
+  const showRecordDetails = (record) => {
+    setContextMenu(null)
+    setDetailRecordId(record.id)
+    setHomeView('detail')
+  }
+
+  const deleteRecord = (recordId) => {
+    setRecords((currentRecords) => currentRecords.filter((record) => record.id !== recordId))
+    setContextMenu(null)
+  }
+
+  const editingRecord = records.find((record) => record.id === editingRecordId) || null
+  const detailRecord = records.find((record) => record.id === detailRecordId) || null
+  const contextRecord = records.find((record) => record.id === contextMenu?.recordId) || null
+  const showHome = homeView === 'home' || homeView === 'homeSearch'
+
+  if (homeView === 'detail' && detailRecord) {
+    return (
+      <RecordDetail
+        onBack={() => setHomeView('home')}
+        record={detailRecord}
+        user={user}
+      />
+    )
   }
 
   return (
     <main className={`home-page${showFriends ? ' home-page--friends-open' : ''}`}>
-      <section className="home-main" aria-label="기록">
-        <header className="home-header">
-          <div className="home-avatar" aria-label="프로필" />
+      {showHome && (
+        <section className="home-main" aria-label="기록">
+          <header className="home-header">
+            <div className="home-avatar" aria-label="프로필" />
 
-          <form className="home-search" onSubmit={handleSearch} role="search">
-            <button aria-label="검색" className="home-search__submit" type="submit">
-              <SearchIcon />
-            </button>
-            <input
-              aria-label="음악 검색"
-              onChange={(event) => setSearchValue(event.target.value)}
-              placeholder="검색"
-              type="search"
-              value={searchValue}
+            <form className="home-search" onSubmit={handleHomeSearch} role="search">
+              <button aria-label="음악 검색" className="home-search__submit" type="submit">
+                <SearchIcon />
+              </button>
+              <input
+                aria-label="앨범 또는 아티스트 검색"
+                onChange={(event) => setSearchValue(event.target.value)}
+                placeholder="검색"
+                type="search"
+                value={searchValue}
+              />
+            </form>
+
+            {!showFriends && (
+              <button
+                aria-expanded={false}
+                aria-label="친구 패널 열기"
+                className="home-friends-toggle"
+                onClick={() => setShowFriends(true)}
+                type="button"
+              >
+                <UsersIcon />
+              </button>
+            )}
+          </header>
+
+          {homeView === 'homeSearch' ? (
+            <HomeMusicSearch
+              key={homeSearchTerm}
+              initialTerm={homeSearchTerm}
+              onAddTrack={openRecordComposer}
+              onBack={() => setHomeView('home')}
             />
-          </form>
+          ) : (
+            <section className="home-content">
+              <h1>기록</h1>
 
-          {!showFriends && (
-            <button
-              aria-expanded={false}
-              aria-label="친구 패널 열기"
-              className="home-friends-toggle"
-              onClick={() => setShowFriends(true)}
-              type="button"
-            >
-              <UsersIcon />
-            </button>
-          )}
-        </header>
+              <div aria-label="기록 보기 방식" className="home-tabs" role="group">
+                <button
+                  aria-pressed={activeTab === 'vinyl'}
+                  className={activeTab === 'vinyl' ? 'is-active' : ''}
+                  onClick={() => setActiveTab('vinyl')}
+                  type="button"
+                >
+                  바이닐
+                </button>
+                <button
+                  aria-pressed={activeTab === 'calendar'}
+                  className={activeTab === 'calendar' ? 'is-active' : ''}
+                  onClick={() => setActiveTab('calendar')}
+                  type="button"
+                >
+                  캘린더
+                </button>
+              </div>
 
-        {searchRequest ? (
-          <section aria-live="polite" className="home-content home-content--results">
-            <h1>결과</h1>
-            {searchStatus === 'loading' && (
-              <p className="home-search-status">검색 중...</p>
-            )}
-            {searchStatus === 'empty' && (
-              <p className="home-search-status">검색 결과가 없습니다.</p>
-            )}
-            {searchStatus === 'error' && (
-              <p className="home-search-status" role="alert">
-                검색 요청에 실패했습니다. 잠시 후 다시 시도해 주세요.
-              </p>
-            )}
-            {searchStatus === 'success' && (
-              <>
-                <p className="home-search-status">
-                  {searchResults.length}개 결과
-                  {searchResults.length === 200 && ' · 최대 200개까지 표시됩니다.'}
-                </p>
-                <div className="home-search-results">
-                  {searchResults.map((result) => {
-                    const title = result.trackName || result.collectionName || '제목 없음'
-
-                    return (
-                      <article
-                        className="home-search-result"
-                        key={result.trackId || result.collectionId}
-                      >
-                        {result.artworkUrl100 ? (
-                          <img
-                            alt={`${result.collectionName || title} 앨범 커버`}
-                            className="home-search-result__artwork"
-                            loading="lazy"
-                            src={result.artworkUrl100}
-                          />
-                        ) : (
-                          <div aria-hidden="true" className="home-search-result__artwork" />
-                        )}
-                        <div className="home-search-result__details">
-                          <span aria-hidden="true" className="home-search-result__artist-avatar">
-                            {getArtistInitials(result.artistName)}
-                          </span>
-                          <div className="home-search-result__text">
-                            <h2>{title}</h2>
-                            <p>{result.artistName || '아티스트 정보 없음'}</p>
-                            {result.collectionName && <p>{result.collectionName}</p>}
-                          </div>
-                        </div>
-                      </article>
-                    )
-                  })}
+              {records.length === 0 ? (
+                <section className="home-empty-card" aria-label="기록이 없습니다">
+                  <p>아직 아무 기록도<br />없습니다.</p>
+                  <button
+                    aria-label="기록 추가"
+                    className="home-add-record"
+                    onClick={() => openRecordComposer()}
+                    type="button"
+                  >
+                    <PlusIcon />
+                  </button>
+                </section>
+              ) : (
+                <div className="home-record-grid">
+                  {records.map((record) => (
+                    <RecordCard
+                      key={record.id}
+                      onOpen={showRecordDetails}
+                      onContextMenu={openRecordContextMenu}
+                      record={record}
+                    />
+                  ))}
+                  <button
+                    aria-label="기록 추가"
+                    className="home-record-tile home-add-record-tile"
+                    onClick={() => openRecordComposer()}
+                    type="button"
+                  >
+                    <span className="home-add-record-tile__plus"><PlusIcon /></span>
+                    <span>기록 추가</span>
+                  </button>
                 </div>
-              </>
-            )}
-          </section>
-        ) : (
-          <section className="home-content">
-            <h1>기록</h1>
-
-            <div aria-label="기록 보기 방식" className="home-tabs" role="group">
-              <button
-                aria-pressed={activeTab === 'vinyl'}
-                className={activeTab === 'vinyl' ? 'is-active' : ''}
-                onClick={() => setActiveTab('vinyl')}
-                type="button"
-              >
-                바이닐
-              </button>
-              <button
-                aria-pressed={activeTab === 'calendar'}
-                className={activeTab === 'calendar' ? 'is-active' : ''}
-                onClick={() => setActiveTab('calendar')}
-                type="button"
-              >
-                캘린더
-              </button>
-            </div>
-
-            <section className="home-empty-card" aria-label="기록이 없습니다">
-              <p>아직 아무 기록도<br />없습니다.</p>
-              <button aria-label="기록 추가" className="home-add-record" type="button">
-                <PlusIcon />
-              </button>
+              )}
             </section>
-          </section>
-        )}
-      </section>
+          )}
+        </section>
+      )}
 
-      {showFriends && (
+      {showFriends && showHome && (
         <aside className="home-friends-panel" aria-label="친구">
           <button
             aria-label="친구 패널 닫기"
@@ -208,6 +264,53 @@ function Home() {
           </button>
           <p>아직 친구가 없습니다.</p>
         </aside>
+      )}
+
+      {(homeView === 'composer' || homeView === 'recordSearch') && (
+        <RecordComposer
+          hidden={homeView === 'recordSearch'}
+          initialRecord={editingRecord}
+          onAddMusic={() => setHomeView('recordSearch')}
+          onClose={() => {
+            setEditingRecordId(null)
+            setHomeView('home')
+          }}
+          onSave={handleSaveRecord}
+          track={selectedTrack}
+        />
+      )}
+
+      {homeView === 'recordSearch' && (
+        <MusicPicker
+          initialTerm=""
+          onBack={() => setHomeView('composer')}
+          onSelectTrack={(track) => {
+            setSelectedTrack(track)
+            setHomeView('composer')
+          }}
+        />
+      )}
+
+      {contextMenu && contextRecord && (
+        <div
+          className="home-record-context-backdrop"
+          onClick={() => setContextMenu(null)}
+          onContextMenu={(event) => {
+            event.preventDefault()
+            setContextMenu(null)
+          }}
+        >
+          <div
+            aria-label="기록 메뉴"
+            className="home-record-context-menu"
+            onClick={(event) => event.stopPropagation()}
+            role="menu"
+            style={{ left: contextMenu.x, top: contextMenu.y }}
+          >
+            <button onClick={() => editRecord(contextRecord)} role="menuitem" type="button">수정</button>
+            <button onClick={() => deleteRecord(contextRecord.id)} role="menuitem" type="button">삭제</button>
+          </div>
+        </div>
       )}
     </main>
   )

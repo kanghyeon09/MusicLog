@@ -11,6 +11,7 @@ import lombok.NoArgsConstructor;
 public class SignupRequest {
     private String loginId;
     private String password;
+    private String passwordConfirm;
     private String nickName;
     private Visibility defaultVisibility;
 
