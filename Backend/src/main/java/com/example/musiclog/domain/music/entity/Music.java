@@ -9,13 +9,16 @@ import lombok.NoArgsConstructor;
 @Entity
 @NoArgsConstructor
 @AllArgsConstructor
-@Table(name = "musics")
+@Table(
+        name = "musics",
+        uniqueConstraints = @UniqueConstraint(name = "uk_musics_track_id", columnNames = "track_id")
+)
 public class Music {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long musicId;
 
-    @Column(nullable = false, unique = true)
+    @Column(name = "track_id", nullable = false)
     private Long trackId; // iTunes trackId
 
     @Column(nullable = false)

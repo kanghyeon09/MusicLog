@@ -1,6 +1,5 @@
-package com.example.musiclog.domain.musiclog.entity;
+package com.example.musiclog.domain.music.entity;
 
-import com.example.musiclog.domain.music.entity.Music;
 import com.example.musiclog.domain.user.entity.User;
 import com.example.musiclog.global.common.Visibility;
 import jakarta.persistence.*;
@@ -43,7 +42,7 @@ public class MusicLog {
 
 
     @Column(nullable = false, length = 500)
-    private String ImageUrl;
+    private String imageUrl;
 
     @Builder.Default
     @Enumerated(EnumType.STRING)

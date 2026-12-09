@@ -1,7 +1,6 @@
 package com.example.musiclog.domain.logshare.entity;
 
-import com.example.musiclog.domain.music.entity.Music;
-import com.example.musiclog.domain.musiclog.entity.MusicLog;
+import com.example.musiclog.domain.music.entity.MusicLog;
 import com.example.musiclog.domain.user.entity.User;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
