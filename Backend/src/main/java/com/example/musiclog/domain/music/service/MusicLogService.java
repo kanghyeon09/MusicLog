@@ -3,6 +3,8 @@ package com.example.musiclog.domain.music.service;
 import com.example.musiclog.domain.music.dto.reqeust.CreateMusicLogRequest;
 import com.example.musiclog.domain.music.dto.reqeust.TrackRequest;
 import com.example.musiclog.domain.music.dto.response.CreateMusicLogResponse;
+import com.example.musiclog.domain.music.dto.response.MusicLogListResponse;
+import com.example.musiclog.domain.music.dto.response.MusicLogResponse;
 import com.example.musiclog.domain.music.entity.Music;
 import com.example.musiclog.domain.music.entity.MusicLog;
 import com.example.musiclog.domain.music.repository.MusicLogRepository;
@@ -26,6 +28,8 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.List;
+import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
 public class MusicLogService {
@@ -70,17 +74,17 @@ public class MusicLogService {
     }
 
     @Transactional(readOnly = true)
-    public CreateMusicLogResponse getMusicLog(Long logId, Long viewerId) {
+    public MusicLogResponse getMusicLog(Long logId, Long viewerId) {
+        if (viewerId == null) {
+            throw new BusinessException("로그인이 필요합니다.", HttpStatus.UNAUTHORIZED);
+        }
+
         MusicLog musicLog = musicLogRepository.findById(logId)
                 .orElseThrow(() -> new BusinessException("감정 기록을 찾을 수 없습니다.", HttpStatus.NOT_FOUND));
 
         Long ownerId = musicLog.getUser().getId();
         if (ownerId.equals(viewerId) || musicLog.getLogVisibility() == Visibility.PUBLIC) {
-            return CreateMusicLogResponse.from(musicLog);
-        }
-
-        if (viewerId == null) {
-            throw new BusinessException("로그인이 필요합니다.", HttpStatus.UNAUTHORIZED);
+            return MusicLogResponse.from(musicLog);
         }
 
         if (musicLog.getLogVisibility() == Visibility.FRIENDS) {
@@ -90,11 +94,42 @@ public class MusicLogService {
                     || friendShipRepository.existsByRequester_IdAndAddressee_IdAndStatus(
                             viewerId, ownerId, FriendshipStatus.ACCEPTED);
             if (acceptedFriendship) {
-                return CreateMusicLogResponse.from(musicLog);
+                return MusicLogResponse.from(musicLog);
             }
         }
 
         throw new BusinessException("이 감정 기록을 조회할 권한이 없습니다.", HttpStatus.FORBIDDEN);
+    }
+
+    @Transactional(readOnly = true)
+    public List<MusicLogListResponse> getMusicLogs(Long profileUserId, Long viewerId) {
+        if (viewerId == null) {
+            throw new BusinessException("로그인이 필요합니다.", HttpStatus.UNAUTHORIZED);
+        }
+
+        User profileUser = userRepository.findById(profileUserId)
+                .orElseThrow(() -> new BusinessException("사용자를 찾을 수 없습니다.", HttpStatus.NOT_FOUND));
+
+        List<MusicLog> musicLogs;
+        if (profileUser.getId().equals(viewerId)) {
+            musicLogs = musicLogRepository.findAllByUser_IdOrderByRecordDateDesc(profileUserId);
+        } else {
+            boolean acceptedFriendship =
+                    friendShipRepository.existsByRequester_IdAndAddressee_IdAndStatus(
+                            profileUserId, viewerId, FriendshipStatus.ACCEPTED)
+                    || friendShipRepository.existsByRequester_IdAndAddressee_IdAndStatus(
+                            viewerId, profileUserId, FriendshipStatus.ACCEPTED);
+            List<Visibility> visibleScopes = acceptedFriendship
+                    ? List.of(Visibility.PUBLIC, Visibility.FRIENDS)
+                    : List.of(Visibility.PUBLIC);
+            musicLogs = musicLogRepository
+                    .findAllByUser_IdAndLogVisibilityInOrderByRecordDateDesc(
+                            profileUserId, visibleScopes);
+        }
+
+        return musicLogs.stream()
+                .map(MusicLogListResponse::from)
+                .collect(Collectors.toList());
     }
 
     // 요청의 iTunes trackId로 저장된 곡을 찾고, 없으면 iTunes에서 조회해 저장

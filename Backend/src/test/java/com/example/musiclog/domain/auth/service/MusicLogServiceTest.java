@@ -1,12 +1,15 @@
-package com.example.musiclog.domain.music.service;
+package com.example.musiclog.domain.auth.service;
 
+import com.example.musiclog.domain.music.dto.response.MusicLogResponse;
 import com.example.musiclog.domain.music.dto.reqeust.CreateMusicLogRequest;
 import com.example.musiclog.domain.music.dto.reqeust.TrackRequest;
+import com.example.musiclog.domain.music.dto.response.MusicLogListResponse;
 import com.example.musiclog.domain.music.entity.Music;
 import com.example.musiclog.domain.music.entity.MusicLog;
 import com.example.musiclog.domain.music.repository.MusicLogRepository;
 import com.example.musiclog.domain.music.repository.MusicRepository;
 import com.example.musiclog.domain.friendship.repository.FriendShipRepository;
+import com.example.musiclog.domain.music.service.MusicLogService;
 import com.example.musiclog.domain.user.entity.User;
 import com.example.musiclog.domain.user.repository.UserRepository;
 import com.example.musiclog.global.common.FriendshipStatus;
@@ -22,6 +25,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -99,14 +103,24 @@ class MusicLogServiceTest {
     }
 
     @Test
-    void allowsAnonymousViewerToReadPublicMusicLog() {
+    void allowsLoggedInViewerToReadPublicMusicLog() {
         MusicLog musicLog = musicLog(10L, Visibility.PUBLIC);
         when(musicLogRepository.findById(10L)).thenReturn(Optional.of(musicLog));
 
-        musicLogService.getMusicLog(10L, null);
+        musicLogService.getMusicLog(10L, 2L);
 
         verify(friendShipRepository, never())
                 .existsByRequester_IdAndAddressee_IdAndStatus(any(), any(), any());
+    }
+
+    @Test
+    void deniesAnonymousViewerEvenForPublicMusicLog() {
+        BusinessException exception = assertThrows(
+                BusinessException.class,
+                () -> musicLogService.getMusicLog(10L, null)
+        );
+
+        assertEquals(HttpStatus.UNAUTHORIZED, exception.getStatus());
     }
 
     @Test
@@ -137,9 +151,6 @@ class MusicLogServiceTest {
 
     @Test
     void deniesAnonymousAccessToPrivateMusicLog() {
-        MusicLog musicLog = musicLog(10L, Visibility.PRIVATE);
-        when(musicLogRepository.findById(10L)).thenReturn(Optional.of(musicLog));
-
         BusinessException exception = assertThrows(
                 BusinessException.class,
                 () -> musicLogService.getMusicLog(10L, null)
@@ -156,6 +167,49 @@ class MusicLogServiceTest {
         musicLogService.getMusicLog(10L, 1L);
     }
 
+    @Test
+    void returnsAllVisibilityLevelsForOwnProfile() {
+        when(userRepository.findById(1L)).thenReturn(Optional.of(User.builder().id(1L).build()));
+        when(musicLogRepository.findAllByUser_IdOrderByRecordDateDesc(1L))
+                .thenReturn(List.of(musicLog(10L, Visibility.PRIVATE)));
+
+        List<MusicLogListResponse> result = musicLogService.getMusicLogs(1L, 1L);
+
+        assertEquals(1, result.size());
+        assertEquals(10L, result.get(0).getLogId());
+        verify(friendShipRepository, never())
+                .existsByRequester_IdAndAddressee_IdAndStatus(any(), any(), any());
+    }
+
+    @Test
+    void returnsPublicAndFriendsRecordsForAcceptedFriend() {
+        when(userRepository.findById(1L)).thenReturn(Optional.of(User.builder().id(1L).build()));
+        when(friendShipRepository.existsByRequester_IdAndAddressee_IdAndStatus(
+                1L, 2L, FriendshipStatus.ACCEPTED)).thenReturn(true);
+        when(musicLogRepository.findAllByUser_IdAndLogVisibilityInOrderByRecordDateDesc(
+                1L, List.of(Visibility.PUBLIC, Visibility.FRIENDS)))
+                .thenReturn(List.of(musicLog(10L, Visibility.PUBLIC), musicLog(11L, Visibility.FRIENDS)));
+
+        List<MusicLogListResponse> result = musicLogService.getMusicLogs(1L, 2L);
+
+        assertEquals(2, result.size());
+        verify(musicLogRepository).findAllByUser_IdAndLogVisibilityInOrderByRecordDateDesc(
+                1L, List.of(Visibility.PUBLIC, Visibility.FRIENDS));
+    }
+
+    @Test
+    void returnsOnlyPublicRecordsForNonFriend() {
+        when(userRepository.findById(1L)).thenReturn(Optional.of(User.builder().id(1L).build()));
+        when(musicLogRepository.findAllByUser_IdAndLogVisibilityInOrderByRecordDateDesc(
+                1L, List.of(Visibility.PUBLIC)))
+                .thenReturn(List.of(musicLog(10L, Visibility.PUBLIC)));
+
+        List<MusicLogListResponse> result = musicLogService.getMusicLogs(1L, 2L);
+
+        assertEquals(1, result.size());
+        assertEquals(Visibility.PUBLIC, result.get(0).getVisibility());
+    }
+
     private MusicLog musicLog(Long logId, Visibility visibility) {
         Music music = new Music(10L, 12345L, "노래 제목", "아티스트", "앨범", null, null);
         return MusicLog.builder()
@@ -168,5 +222,51 @@ class MusicLogServiceTest {
                 .imageUrl("https://example.com/image.jpg")
                 .logVisibility(visibility)
                 .build();
+    }
+
+    @Test
+    void returnsMusicLogDetailForOwner() {
+        User owner = User.builder()
+                .id(1L)
+                .nickName("테스트 사용자")
+                .profileImageUrl("https://example.com/profile.jpg")
+                .build();
+
+        Music music = new Music(
+                10L,
+                12345L,
+                "노래 제목",
+                "아티스트",
+                "앨범",
+                "https://example.com/album.jpg",
+                "https://example.com/track"
+        );
+
+        MusicLog log = MusicLog.builder()
+                .logId(20L)
+                .user(owner)
+                .music(music)
+                .title(music.getTitle())
+                .emotion("행복")
+                .comment("테스트 감상평")
+                .recordDate(LocalDate.of(2026, 12, 9))
+                .imageUrl("https://example.com/photo.jpg")
+                .logVisibility(Visibility.PRIVATE)
+                .build();
+
+        when(musicLogRepository.findById(20L)).thenReturn(Optional.of(log));
+
+        MusicLogResponse response = musicLogService.getMusicLog(20L, 1L);
+
+        assertEquals(20L, response.getLogId());
+        assertEquals(1L, response.getUserId());
+        assertEquals("테스트 사용자", response.getNickName());
+        assertEquals("노래 제목", response.getTitle());
+        assertEquals("아티스트", response.getArtist());
+        assertEquals("https://example.com/album.jpg", response.getAlbumImageUrl());
+        assertEquals("https://example.com/photo.jpg", response.getImageUrl());
+        assertEquals("행복", response.getEmotion());
+        assertEquals("테스트 감상평", response.getComment());
+        assertEquals(Visibility.PRIVATE, response.getVisibility());
     }
 }

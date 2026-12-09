@@ -2,6 +2,8 @@ package com.example.musiclog.domain.music.controller;
 
 import com.example.musiclog.domain.music.dto.reqeust.CreateMusicLogRequest;
 import com.example.musiclog.domain.music.dto.response.CreateMusicLogResponse;
+import com.example.musiclog.domain.music.dto.response.MusicLogListResponse;
+import com.example.musiclog.domain.music.dto.response.MusicLogResponse;
 import com.example.musiclog.domain.music.service.MusicLogService;
 import com.example.musiclog.global.execption.BusinessException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -13,8 +15,11 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
 
 @RestController
 @RequiredArgsConstructor
@@ -30,8 +35,8 @@ public class MusicLogController {
             HttpServletRequest servletRequest
     ) {
         if (request == null
-                || request.getTrack() == null
-                || request.getTrack().getTrackId() == null
+                || request.getTrack() == null // music에 정보 자체가 없을떄
+                || request.getTrack().getTrackId() == null // music에 정보는 있지만 trackId가 없을떄
                 || request.getEmotion() == null || request.getEmotion().isBlank()
                 || request.getComment() == null || request.getComment().isBlank()
                 || request.getImageUrl() == null || request.getImageUrl().isBlank()) {
@@ -44,12 +49,21 @@ public class MusicLogController {
     }
 
     @GetMapping("/{logId}")
-    public CreateMusicLogResponse getMusicLog(
+    public ResponseEntity<MusicLogResponse> getMusicLog(
             @PathVariable Long logId,
             HttpServletRequest servletRequest
     ) {
         Long viewerId = getSessionUserId(servletRequest, true);
-        return musicLogService.getMusicLog(logId, viewerId);
+        return ResponseEntity.ok(musicLogService.getMusicLog(logId, viewerId));
+    }
+
+    @GetMapping
+    public ResponseEntity<List<MusicLogListResponse>> getMusicLogs(
+            @RequestParam Long userId,
+            HttpServletRequest servletRequest
+    ) {
+        Long viewerId = getSessionUserId(servletRequest, true);
+        return ResponseEntity.ok(musicLogService.getMusicLogs(userId, viewerId));
     }
 
     private Long getSessionUserId(HttpServletRequest request, boolean required) {
