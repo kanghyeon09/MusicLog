@@ -32,7 +32,7 @@ public class MusicLogResponse {
                 .userId(musicLog.getUser().getId())
                 .nickName(musicLog.getUser().getNickName())
                 .profileImageUrl(musicLog.getUser().getProfileImageUrl())
-                .title(musicLog.getMusic().getTitle())
+                .title(musicLog.getTitle())
                 .artist(musicLog.getMusic().getArtist())
                 .albumImageUrl(musicLog.getMusic().getAlbumImageUrl())
                 .imageUrl(musicLog.getImageUrl())

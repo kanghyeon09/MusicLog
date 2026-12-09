@@ -13,6 +13,7 @@ import java.time.LocalDate;
 @AllArgsConstructor
 public class CreateMusicLogResponse {
     private Long musicId; // music
+    private String title;
     private String emotion;
     private String comment;
     private LocalDate recordDate;
@@ -22,6 +23,7 @@ public class CreateMusicLogResponse {
     public static CreateMusicLogResponse from(MusicLog musicLog) {
         return CreateMusicLogResponse.builder()
                 .musicId(musicLog.getMusic().getMusicId())
+                .title(musicLog.getTitle())
                 .emotion(musicLog.getEmotion())
                 .comment(musicLog.getComment())
                 .recordDate(musicLog.getRecordDate())

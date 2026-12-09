@@ -23,7 +23,7 @@ public class MusicLogListResponse {
         return MusicLogListResponse.builder()
                 .logId(musicLog.getLogId())
                 .musicId(musicLog.getMusic().getMusicId())
-                .title(musicLog.getMusic().getTitle())
+                .title(musicLog.getTitle())
                 .artist(musicLog.getMusic().getArtist())
                 .albumImageUrl(musicLog.getMusic().getAlbumImageUrl())
                 .recordDate(musicLog.getRecordDate())

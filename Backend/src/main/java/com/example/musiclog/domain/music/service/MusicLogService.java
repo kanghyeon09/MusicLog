@@ -2,6 +2,7 @@ package com.example.musiclog.domain.music.service;
 
 import com.example.musiclog.domain.music.dto.reqeust.CreateMusicLogRequest;
 import com.example.musiclog.domain.music.dto.reqeust.TrackRequest;
+import com.example.musiclog.domain.music.dto.reqeust.UpdateMusicLogRequest;
 import com.example.musiclog.domain.music.dto.response.CreateMusicLogResponse;
 import com.example.musiclog.domain.music.dto.response.MusicLogListResponse;
 import com.example.musiclog.domain.music.dto.response.MusicLogResponse;
@@ -52,6 +53,9 @@ public class MusicLogService {
         if (request.getEmotion() == null || request.getEmotion().isBlank()) {
             throw new BusinessException("감정을 입력해 주세요.");
         }
+        if (request.getTitle() == null || request.getTitle().isBlank()) {
+            throw new BusinessException("기록 제목을 입력해 주세요.");
+        }
         if (request.getComment() == null) {
             throw new BusinessException("감상평을 입력해 주세요.");
         }
@@ -62,7 +66,7 @@ public class MusicLogService {
         MusicLog musicLog = MusicLog.builder()
                 .user(user)
                 .music(music)
-                .title(music.getTitle())
+                .title(request.getTitle())
                 .emotion(request.getEmotion())
                 .comment(request.getComment())
                 .recordDate(request.getRecordDate())
@@ -131,6 +135,72 @@ public class MusicLogService {
                 .map(MusicLogListResponse::from)
                 .collect(Collectors.toList());
     }
+
+    @Transactional
+    public void deleteMusicLog(Long logId, Long userId) {
+        if (userId == null) {
+            throw new BusinessException("로그인이 필요합니다.", HttpStatus.UNAUTHORIZED);
+        }
+
+        MusicLog musicLog = musicLogRepository.findById(logId)
+                .orElseThrow(() ->
+                        new BusinessException("감정 기록을 찾을 수 없습니다.", HttpStatus.NOT_FOUND));
+
+        if (!musicLog.getUser().getId().equals(userId)) {
+            throw new BusinessException(
+                    "본인이 작성한 기록만 삭제할 수 있습니다.",
+                    HttpStatus.FORBIDDEN
+            );
+        }
+
+        musicLogRepository.delete(musicLog);
+    }
+
+    @Transactional
+    public MusicLogResponse updateMusicLog(Long logId, Long userId, UpdateMusicLogRequest request) {
+        if (request == null) { throw new BusinessException("수정할 기록 정보를 입력해 주세요."); }
+        MusicLog musicLog = musicLogRepository.findById(logId)
+                .orElseThrow(() -> new BusinessException("감정 기록을 찾을 수 없습니다.", HttpStatus.NOT_FOUND));
+
+        if (!musicLog.getUser().getId().equals(userId)) {
+            throw new BusinessException("본인이 작성한 기록만 수정할 수 있습니다.", HttpStatus.FORBIDDEN); }
+
+        if (request.getTrack() != null) {
+            if (request.getTrack().getTrackId() == null) {throw new BusinessException("선택한 곡의 iTunes trackId가 필요합니다."); }
+            Music music = musicRepository.findByTrackId(request.getTrack().getTrackId())
+                    .orElseGet(() -> fetchAndSaveMusic(request.getTrack().getTrackId()));
+            musicLog.setMusic(music);
+        }
+
+        if (request.getTitle() != null) {
+            if (request.getTitle().isBlank()) {throw new BusinessException("기록 제목을 입력해 주세요.");}
+            musicLog.setTitle(request.getTitle());
+        }
+
+        if (request.getEmotion() != null) {
+            if (request.getEmotion().isBlank()) {throw new BusinessException("감정을 입력해 주세요.");}
+            musicLog.setEmotion(request.getEmotion());
+        }
+
+        if (request.getComment() != null) {
+            if (request.getComment().isBlank()) {throw new BusinessException("감상평을 입력해 주세요.");}
+            musicLog.setComment(request.getComment());
+        }
+
+        if (request.getRecordDate() != null) {
+            musicLog.setRecordDate(request.getRecordDate());
+        }
+
+        if (request.getImageUrl() != null) {
+            if (request.getImageUrl().isBlank()) {throw new BusinessException("이미지 URL을 입력해 주세요."); }
+            musicLog.setImageUrl(request.getImageUrl());
+        }
+
+        if (request.getVisibility() != null) { musicLog.setLogVisibility(request.getVisibility()); }
+
+        return MusicLogResponse.from(musicLog);
+    }
+
 
     // 요청의 iTunes trackId로 저장된 곡을 찾고, 없으면 iTunes에서 조회해 저장
     private Music findOrCreateMusic(CreateMusicLogRequest request) {

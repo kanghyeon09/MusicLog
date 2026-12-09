@@ -1,5 +1,6 @@
 package com.example.musiclog.domain.auth.service;
 
+import com.example.musiclog.domain.music.dto.reqeust.UpdateMusicLogRequest;
 import com.example.musiclog.domain.music.dto.response.MusicLogResponse;
 import com.example.musiclog.domain.music.dto.reqeust.CreateMusicLogRequest;
 import com.example.musiclog.domain.music.dto.reqeust.TrackRequest;
@@ -75,6 +76,7 @@ class MusicLogServiceTest {
 
         CreateMusicLogRequest request = new CreateMusicLogRequest(
                 null,
+                "내 감정 기록 제목",
                 new TrackRequest(trackId, "요청 곡 제목", "요청 아티스트", null, null, null),
                 "행복",
                 "테스트 감상평",
@@ -95,7 +97,7 @@ class MusicLogServiceTest {
 
         MusicLog savedLog = logCaptor.getValue();
         assertSame(cachedMusic, savedLog.getMusic());
-        assertEquals("저장된 곡 제목", savedLog.getTitle());
+        assertEquals("내 감정 기록 제목", savedLog.getTitle());
         assertEquals("행복", savedLog.getEmotion());
 
         verify(musicRepository).findByTrackId(trackId);
@@ -268,5 +270,71 @@ class MusicLogServiceTest {
         assertEquals("행복", response.getEmotion());
         assertEquals("테스트 감상평", response.getComment());
         assertEquals(Visibility.PRIVATE, response.getVisibility());
+    }
+
+    @Test
+    void updatesMusicLogFieldsForOwner() {
+        MusicLog log = musicLog(10L, Visibility.PUBLIC);
+        when(musicLogRepository.findById(10L)).thenReturn(Optional.of(log));
+
+        UpdateMusicLogRequest request = new UpdateMusicLogRequest(
+                null, // 곡은 변경하지 않음
+                "새 기록 제목",
+                "평온",
+                "수정된 감상평",
+                LocalDate.of(2026, 12, 10),
+                "https://example.com/new-image.jpg",
+                Visibility.FRIENDS
+        );
+
+        MusicLogResponse response = musicLogService.updateMusicLog(10L, 1L, request);
+
+        assertEquals("새 기록 제목", response.getTitle());
+        assertEquals("평온", response.getEmotion());
+        assertEquals("수정된 감상평", response.getComment());
+        assertEquals(LocalDate.of(2026, 12, 10), response.getRecordDate());
+        assertEquals("https://example.com/new-image.jpg", response.getImageUrl());
+        assertEquals(Visibility.FRIENDS, response.getVisibility());
+    }
+
+    @Test
+    void rejectsUpdateByNonOwner() {
+        MusicLog log = musicLog(10L, Visibility.PUBLIC);
+        when(musicLogRepository.findById(10L)).thenReturn(Optional.of(log));
+
+        UpdateMusicLogRequest request = new UpdateMusicLogRequest(
+                null, "새 기록 제목", null, null, null, null, null
+        );
+
+        BusinessException exception = assertThrows(
+                BusinessException.class,
+                () -> musicLogService.updateMusicLog(10L, 2L, request)
+        );
+
+        assertEquals(HttpStatus.FORBIDDEN, exception.getStatus());
+    }
+
+    @Test
+    void deletesMusicLogForOwner() {
+        MusicLog log = musicLog(10L, Visibility.PUBLIC);
+        when(musicLogRepository.findById(10L)).thenReturn(Optional.of(log));
+
+        musicLogService.deleteMusicLog(10L, 1L);
+
+        verify(musicLogRepository).delete(log);
+    }
+
+    @Test
+    void rejectsDeleteByNonOwner() {
+        MusicLog log = musicLog(10L, Visibility.PUBLIC);
+        when(musicLogRepository.findById(10L)).thenReturn(Optional.of(log));
+
+        BusinessException exception = assertThrows(
+                BusinessException.class,
+                () -> musicLogService.deleteMusicLog(10L, 2L)
+        );
+
+        assertEquals(HttpStatus.FORBIDDEN, exception.getStatus());
+        verify(musicLogRepository, never()).delete(any(MusicLog.class));
     }
 }

@@ -12,6 +12,7 @@ import java.time.LocalDate;
 @NoArgsConstructor
 public class CreateMusicLogRequest {
     private Long musicId;
+    private String title;
     private TrackRequest track;
     private String emotion;
     private String comment;
