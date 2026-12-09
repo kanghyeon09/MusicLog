@@ -7,11 +7,14 @@ import com.example.musiclog.domain.music.entity.Music;
 import com.example.musiclog.domain.music.entity.MusicLog;
 import com.example.musiclog.domain.music.repository.MusicLogRepository;
 import com.example.musiclog.domain.music.repository.MusicRepository;
+import com.example.musiclog.domain.friendship.repository.FriendShipRepository;
 import com.example.musiclog.domain.user.entity.User;
 import com.example.musiclog.domain.user.repository.UserRepository;
+import com.example.musiclog.global.common.FriendshipStatus;
 import com.example.musiclog.global.common.Visibility;
 import com.example.musiclog.global.execption.BusinessException;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
@@ -30,6 +33,7 @@ public class MusicLogService {
     private final MusicLogRepository musicLogRepository;
     private final MusicRepository musicRepository;
     private final UserRepository userRepository;
+    private final FriendShipRepository friendShipRepository;
     private final ObjectMapper objectMapper;
     private final HttpClient httpClient = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(5))
@@ -63,6 +67,34 @@ public class MusicLogService {
                 .build();
         MusicLog savedMusicLog = musicLogRepository.save(musicLog);
         return CreateMusicLogResponse.from(savedMusicLog);
+    }
+
+    @Transactional(readOnly = true)
+    public CreateMusicLogResponse getMusicLog(Long logId, Long viewerId) {
+        MusicLog musicLog = musicLogRepository.findById(logId)
+                .orElseThrow(() -> new BusinessException("감정 기록을 찾을 수 없습니다.", HttpStatus.NOT_FOUND));
+
+        Long ownerId = musicLog.getUser().getId();
+        if (ownerId.equals(viewerId) || musicLog.getLogVisibility() == Visibility.PUBLIC) {
+            return CreateMusicLogResponse.from(musicLog);
+        }
+
+        if (viewerId == null) {
+            throw new BusinessException("로그인이 필요합니다.", HttpStatus.UNAUTHORIZED);
+        }
+
+        if (musicLog.getLogVisibility() == Visibility.FRIENDS) {
+            boolean acceptedFriendship =
+                    friendShipRepository.existsByRequester_IdAndAddressee_IdAndStatus(
+                            ownerId, viewerId, FriendshipStatus.ACCEPTED)
+                    || friendShipRepository.existsByRequester_IdAndAddressee_IdAndStatus(
+                            viewerId, ownerId, FriendshipStatus.ACCEPTED);
+            if (acceptedFriendship) {
+                return CreateMusicLogResponse.from(musicLog);
+            }
+        }
+
+        throw new BusinessException("이 감정 기록을 조회할 권한이 없습니다.", HttpStatus.FORBIDDEN);
     }
 
     // 요청의 iTunes trackId로 저장된 곡을 찾고, 없으면 iTunes에서 조회해 저장
